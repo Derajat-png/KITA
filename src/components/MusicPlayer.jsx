@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Music } from 'lucide-react'
+import { loadSpotifyIframeAPI } from '../utils/spotifyApi'
 
-const YOUTUBE_VIDEO_ID = 'tGv7CUutzqU'
+const SPOTIFY_TRACK_ID = '3hEfpBHxgieRLz4t3kLNEg'
+const SPOTIFY_TRACK_URI = `spotify:track:${SPOTIFY_TRACK_ID}`
 const LOCAL_AUDIO_PATH = '/music/about-you.mp3'
 const DEFAULT_VOLUME = 70
 const DUCKED_VOLUME = 10
@@ -11,46 +13,6 @@ function resolveTargetVolume(volumeMode, ducked) {
   if (volumeMode === 'muted') return MUTED_VOLUME
   if (volumeMode === 'ducked' || ducked) return DUCKED_VOLUME
   return DEFAULT_VOLUME
-}
-
-let ytApiPromise = null
-
-/**
- * Memuat YouTube IFrame Player API sekali saja secara aman.
- */
-function loadYouTubeIframeAPI() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('No window'))
-  if (window.YT && window.YT.Player) return Promise.resolve(window.YT)
-  if (ytApiPromise) return ytApiPromise
-
-  ytApiPromise = new Promise((resolve, reject) => {
-    const timeoutId = window.setTimeout(() => {
-      reject(new Error('Timeout memuat YouTube IFrame API'))
-    }, 8000)
-
-    const previousReady = window.onYouTubeIframeAPIReady
-    window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeoutId)
-      if (typeof previousReady === 'function') previousReady()
-      resolve(window.YT)
-    }
-
-    const existingScript = document.querySelector(
-      'script[src="https://www.youtube.com/iframe_api"]'
-    )
-    if (!existingScript) {
-      const tag = document.createElement('script')
-      tag.src = 'https://www.youtube.com/iframe_api'
-      tag.async = true
-      tag.onerror = () => {
-        window.clearTimeout(timeoutId)
-        reject(new Error('Gagal memuat YouTube IFrame API'))
-      }
-      document.head.appendChild(tag)
-    }
-  })
-
-  return ytApiPromise
 }
 
 async function checkLocalAudioExists() {
@@ -64,28 +26,34 @@ async function checkLocalAudioExists() {
 }
 
 /**
- * Pemutar musik latar otomatis:
- * 1) Memprioritaskan file lokal `/music/about-you.mp3` jika tersedia (100% bebas blokir embed).
- * 2) Jika belum ada MP3 lokal, memutar YouTube ("About You – The 1975") dengan
- *    kebijakan autoplay & referrer HTTPS yang kompatibel di Vercel/mobile.
+ * Pemutar musik latar ("About You – The 1975"):
+ * 1) Memprioritaskan `/music/about-you.mp3` jika tersedia di `public/music/`.
+ * 2) Memutar langsung dari link Spotify (`3hEfpBHxgieRLz4t3kLNEg`) melalui Spotify IFrame API
+ *    agar terhindar dari pemblokiran embed YouTube di Vercel/HTTPS.
+ * Otomatis berhenti saat video atau lagu di tab Playlist diputar, dan menyala lagi setelah selesai.
  */
-export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volumeMode }) {
+export function MusicPlayer({
+  spotifyUri = SPOTIFY_TRACK_URI,
+  ducked = false,
+  volumeMode,
+}) {
   const containerRef = useRef(null)
-  const ytPlayerRef = useRef(null)
+  const spotifyControllerRef = useRef(null)
   const audioRef = useRef(null)
-  const modeRef = useRef('none') // 'audio' | 'youtube' | 'none'
+  const modeRef = useRef('none') // 'audio' | 'spotify' | 'none'
   const isReadyRef = useRef(false)
+  const isPlayingRef = useRef(false)
+  const hasStartedSpotifyRef = useRef(false)
   const resolvedVolume = resolveTargetVolume(volumeMode, ducked)
   const targetVolumeRef = useRef(resolvedVolume)
   const currentVolumeRef = useRef(resolvedVolume)
-  const isSuspendedRef = useRef(volumeMode === 'muted')
+  const isSuspendedRef = useRef(volumeMode === 'muted' || volumeMode === 'ducked' || ducked)
 
   const [needsGestureHint, setNeedsGestureHint] = useState(false)
 
   useEffect(() => {
     let isCancelled = false
     let autoplayCheckId = null
-    let triedNoCookieFallback = false
 
     const startHtml5Audio = () => {
       const audio = new Audio(LOCAL_AUDIO_PATH)
@@ -99,7 +67,9 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
       if (!isSuspendedRef.current) {
         audio.play().then(
           () => {
-            if (!isCancelled) setNeedsGestureHint(false)
+            if (isCancelled) return
+            isPlayingRef.current = true
+            setNeedsGestureHint(false)
           },
           () => {
             if (!isCancelled) setNeedsGestureHint(true)
@@ -108,100 +78,82 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
       }
     }
 
-    const createYouTubePlayer = (YT, host) => {
-      if (isCancelled || !containerRef.current) return
+    const startSpotifyEmbed = async () => {
       try {
-        ytPlayerRef.current?.destroy?.()
-      } catch {
-        // Abaikan error saat destroy
-      }
+        const IFrameAPI = await loadSpotifyIframeAPI()
+        if (isCancelled || !containerRef.current) return
 
-      const mountEl = document.createElement('div')
-      containerRef.current.innerHTML = ''
-      containerRef.current.appendChild(mountEl)
-      modeRef.current = 'youtube'
+        const hostEl = document.createElement('div')
+        containerRef.current.innerHTML = ''
+        containerRef.current.appendChild(hostEl)
+        modeRef.current = 'spotify'
 
-      ytPlayerRef.current = new YT.Player(mountEl, {
-        width: '200',
-        height: '200',
-        host,
-        videoId,
-        playerVars: {
-          autoplay: 1,
-          controls: 0,
-          disablekb: 1,
-          fs: 0,
-          loop: 1,
-          playlist: videoId,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0,
-          enablejsapi: 1,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (event) => {
-            if (isCancelled) return
-            isReadyRef.current = true
-            const player = event.target
-            const iframe = player.getIframe?.()
-            if (iframe) {
-              iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
-              iframe.setAttribute('allow', 'autoplay; encrypted-media')
-            }
-
-            const initialVol = targetVolumeRef.current
-            currentVolumeRef.current = initialVol
-            player.setVolume(initialVol)
-
-            if (isSuspendedRef.current) {
-              player.pauseVideo?.()
+        IFrameAPI.createController(
+          hostEl,
+          {
+            uri: spotifyUri,
+            width: '280',
+            height: '80',
+          },
+          (controller) => {
+            if (isCancelled) {
+              controller?.destroy?.()
               return
             }
+            spotifyControllerRef.current = controller
+            isReadyRef.current = true
 
-            player.unMute()
-            player.playVideo()
-
-            // Di HTTPS/Vercel, browser sering memblokir autoplay bersuara sebelum ada ketukan user:
-            // mulai muted jika diblokir lalu tampilkan petunjuk kecil sekali ketuk.
-            autoplayCheckId = window.setTimeout(() => {
+            controller.addListener('ready', () => {
               if (isCancelled || isSuspendedRef.current) return
               try {
-                const state = player.getPlayerState?.()
-                if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) {
-                  player.mute()
-                  player.playVideo()
-                  setNeedsGestureHint(true)
-                } else if (player.isMuted?.()) {
+                controller.play?.()
+              } catch {
+                // Abaikan jika browser butuh interaksi pertama
+              }
+
+              // Jika browser HTTPS/mobile menahan autoplay sebelum ada ketukan,
+              // tampilkan mini-kartu Spotify sekali ketuk agar musik pasti bisa dinyalakan
+              autoplayCheckId = window.setTimeout(() => {
+                if (isCancelled || isSuspendedRef.current) return
+                if (!isPlayingRef.current) {
                   setNeedsGestureHint(true)
                 }
-              } catch {
-                // Abaikan jika player belum siap
+              }, 900)
+            })
+
+            controller.addListener('playback_update', (event) => {
+              if (isCancelled) return
+              const data = event?.data
+              if (!data) return
+
+              const playing = !data.isPaused
+              isPlayingRef.current = playing
+
+              if (playing) {
+                hasStartedSpotifyRef.current = true
+                setNeedsGestureHint(false)
               }
-            }, 600)
-          },
-          onStateChange: (event) => {
-            if (isCancelled || isSuspendedRef.current) return
-            if (event.data === YT.PlayerState.PLAYING && !event.target.isMuted?.()) {
-              setNeedsGestureHint(false)
-            }
-            if (
-              event.data === YT.PlayerState.ENDED ||
-              event.data === YT.PlayerState.PAUSED
-            ) {
-              event.target.playVideo()
-            }
-          },
-          onError: () => {
-            if (isCancelled) return
-            if (!triedNoCookieFallback) {
-              triedNoCookieFallback = true
-              isReadyRef.current = false
-              createYouTubePlayer(YT, 'https://www.youtube-nocookie.com')
-            }
-          },
-        },
-      })
+
+              // Putar ulang otomatis saat lagu selesai jika tidak sedang dijeda oleh video/playlist
+              if (
+                data.isPaused &&
+                !isSuspendedRef.current &&
+                data.duration > 0 &&
+                data.position >= data.duration - 400
+              ) {
+                try {
+                  controller.seek?.(0)
+                  controller.play?.()
+                } catch {
+                  // Abaikan jika controller sedang transisi
+                }
+              }
+            })
+          }
+        )
+      } catch {
+        // Abaikan jika Spotify API gagal dimuat
+      }
     }
 
     const initMusic = async () => {
@@ -210,21 +162,13 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
 
       if (hasMp3) {
         startHtml5Audio()
-        return
-      }
-
-      try {
-        const YT = await loadYouTubeIframeAPI()
-        if (isCancelled) return
-        createYouTubePlayer(YT, 'https://www.youtube.com')
-      } catch {
-        // Abaikan jika API YouTube gagal dimuat
+      } else {
+        await startSpotifyEmbed()
       }
     }
 
     initMusic()
 
-    // Pada klik/ketukan pengguna, aktifkan suara & pastikan terus berputar
     const ensureAudioPlaying = () => {
       if (!isReadyRef.current || isSuspendedRef.current) return
 
@@ -233,7 +177,10 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
         audio.volume = targetVolumeRef.current / 100
         if (audio.paused) {
           audio.play().then(
-            () => setNeedsGestureHint(false),
+            () => {
+              isPlayingRef.current = true
+              setNeedsGestureHint(false)
+            },
             () => {}
           )
         } else {
@@ -242,23 +189,12 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
         return
       }
 
-      const player = ytPlayerRef.current
-      if (!player) return
-
-      try {
-        if (player.isMuted?.()) {
-          player.unMute()
+      if (modeRef.current === 'spotify' && spotifyControllerRef.current && !isPlayingRef.current) {
+        try {
+          spotifyControllerRef.current.play?.()
+        } catch {
+          // Abaikan jika browser meminta ketukan langsung di tombol Play mini Spotify
         }
-        const vol = targetVolumeRef.current
-        currentVolumeRef.current = vol
-        player.setVolume(vol)
-        const state = player.getPlayerState?.()
-        if (state !== 1) {
-          player.playVideo()
-        }
-        setNeedsGestureHint(false)
-      } catch {
-        // Abaikan jika player sedang dimuat
       }
     }
 
@@ -279,21 +215,24 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
         audioRef.current = null
       }
       try {
-        ytPlayerRef.current?.destroy?.()
+        spotifyControllerRef.current?.destroy?.()
       } catch {
         // Abaikan error saat unmount
       }
-      ytPlayerRef.current = null
+      spotifyControllerRef.current = null
       isReadyRef.current = false
+      isPlayingRef.current = false
+      hasStartedSpotifyRef.current = false
       modeRef.current = 'none'
     }
-  }, [videoId])
+  }, [spotifyUri])
 
-  // Matikan/jeda atau kecilkan lagu latar saat Spotify/video diputar, lalu otomatis setel lagi saat selesai
+  // Pause/resume musik latar saat video di Image atau lagu di Playlist Spotify sedang berputar
   useEffect(() => {
-    const shouldSuspend = volumeMode === 'muted'
+    const shouldMuteAudio = volumeMode === 'muted'
+    const shouldPauseSpotify = volumeMode === 'muted' || volumeMode === 'ducked' || ducked
     const nextTarget = resolveTargetVolume(volumeMode, ducked)
-    isSuspendedRef.current = shouldSuspend
+    isSuspendedRef.current = modeRef.current === 'spotify' ? shouldPauseSpotify : shouldMuteAudio
     targetVolumeRef.current = nextTarget
 
     if (!isReadyRef.current) {
@@ -301,16 +240,16 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
       return undefined
     }
 
-    // Mode audio MP3 lokal
+    // Mode MP3 lokal mendukung kontrol volume halus
     if (modeRef.current === 'audio' && audioRef.current) {
       const audio = audioRef.current
-      if (!shouldSuspend && audio.paused) {
+      if (!shouldMuteAudio && audio.paused) {
         audio.play().catch(() => {})
       }
 
       const startVol = currentVolumeRef.current
       if (startVol === nextTarget) {
-        if (shouldSuspend) audio.pause()
+        if (shouldMuteAudio) audio.pause()
         return undefined
       }
 
@@ -322,7 +261,7 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
         currentVolumeRef.current = nextVol
         audio.volume = Math.max(0, Math.min(1, nextVol / 100))
         if (step >= steps) {
-          if (shouldSuspend) audio.pause()
+          if (shouldMuteAudio) audio.pause()
           window.clearInterval(fadeId)
         }
       }, 35)
@@ -330,81 +269,43 @@ export function MusicPlayer({ videoId = YOUTUBE_VIDEO_ID, ducked = false, volume
       return () => window.clearInterval(fadeId)
     }
 
-    // Mode YouTube IFrame Player
-    const player = ytPlayerRef.current
-    if (!player || typeof player.setVolume !== 'function') {
-      currentVolumeRef.current = nextTarget
-      return undefined
-    }
-
-    if (!shouldSuspend) {
+    // Mode Spotify Embed tidak punya setVolume API, jadi dijeda & dilanjutkan otomatis
+    const controller = spotifyControllerRef.current
+    if (modeRef.current === 'spotify' && controller) {
       try {
-        if (player.isMuted?.()) {
-          player.unMute()
-        }
-        const state = player.getPlayerState?.()
-        if (state !== 1) {
-          player.playVideo?.()
+        if (shouldPauseSpotify) {
+          if (isPlayingRef.current) {
+            controller.pause?.()
+          }
+        } else if (!isPlayingRef.current && hasStartedSpotifyRef.current) {
+          controller.resume?.()
         }
       } catch {
-        // Abaikan jika player belum siap
+        // Abaikan jika controller belum siap
       }
     }
 
-    const startVol = currentVolumeRef.current
-    if (startVol === nextTarget) {
-      if (shouldSuspend) {
-        try {
-          player.pauseVideo?.()
-        } catch {
-          // Abaikan jika player belum siap
-        }
-      }
-      return undefined
-    }
-
-    const steps = 5
-    let step = 0
-    const fadeId = window.setInterval(() => {
-      step += 1
-      const progress = step / steps
-      const nextVol = Math.round(startVol + (nextTarget - startVol) * progress)
-      currentVolumeRef.current = nextVol
-      try {
-        player.setVolume(nextVol)
-        if (step >= steps && shouldSuspend) {
-          player.pauseVideo?.()
-        }
-      } catch {
-        // Abaikan jika player belum siap
-      }
-      if (step >= steps) {
-        window.clearInterval(fadeId)
-      }
-    }, 35)
-
-    return () => window.clearInterval(fadeId)
+    return undefined
   }, [ducked, volumeMode])
 
+  const showPromptBox = needsGestureHint && volumeMode !== 'muted' && !ducked
+
   return (
-    <>
-      <div
-        ref={containerRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 right-0 z-0 h-[200px] w-[200px] overflow-hidden opacity-[0.01]"
-      />
-      {needsGestureHint && volumeMode !== 'muted' && (
-        <div
-          aria-live="polite"
-          className="pointer-events-none fixed left-1/2 top-3 z-50 -translate-x-1/2 rounded-full border border-[#E7DCD0] bg-[#FFFDF9]/95 px-3.5 py-1.5 text-[11px] font-medium text-[#9B2D20] shadow-sm"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Music className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ketuk layar di mana saja untuk mengaktifkan musik</span>
-          </span>
+    <div
+      className={
+        showPromptBox
+          ? 'fixed bottom-4 left-4 z-40 rounded-2xl border border-[#E7DCD0] bg-[#FFFDF9]/95 p-2.5 shadow-xl sm:bottom-6 sm:left-6'
+          : 'pointer-events-none fixed bottom-0 left-0 z-0 h-[80px] w-[280px] overflow-hidden opacity-[0.01]'
+      }
+    >
+      {showPromptBox && (
+        <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-[#9B2D20]">
+          <Music className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Tekan Play untuk memutar lagu latar</span>
         </div>
       )}
-    </>
+      <div ref={containerRef} className="h-[80px] w-[280px] overflow-hidden rounded-xl" />
+    </div>
   )
 }
 

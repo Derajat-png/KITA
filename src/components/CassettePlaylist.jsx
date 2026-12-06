@@ -3,53 +3,11 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Disc3, Heart, Pause, Play } from 'lucide-react'
 import spotifyPhoto from '../assets/Spotify.jpeg'
 import { HeartSparkleSticker, KittyHeartSticker, RibbonBowSticker } from './CuteStickers'
+import { loadSpotifyIframeAPI } from '../utils/spotifyApi'
 
 const SPOTIFY_PLAYLIST_ID = '3DM8Y1zYV3UaIDkRSyL33B'
 const SPOTIFY_PLAYLIST_URI = `spotify:playlist:${SPOTIFY_PLAYLIST_ID}`
 const SPOTIFY_EMBED_URL = `https://open.spotify.com/embed/playlist/${SPOTIFY_PLAYLIST_ID}?utm_source=generator&theme=0`
-
-let spotifyIframeApiPromise = null
-let cachedSpotifyIFrameApi = null
-
-/**
- * Memuat Spotify Embed IFrame API sekali saja agar status putar/jeda/selesai
- * dari playlist dapat terdeteksi otomatis untuk mematikan & menyalakan lagi musik latar.
- */
-function loadSpotifyIframeAPI() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('No window'))
-  if (cachedSpotifyIFrameApi) return Promise.resolve(cachedSpotifyIFrameApi)
-  if (spotifyIframeApiPromise) return spotifyIframeApiPromise
-
-  spotifyIframeApiPromise = new Promise((resolve, reject) => {
-    const timeoutId = window.setTimeout(() => {
-      reject(new Error('Timeout memuat Spotify IFrame API'))
-    }, 5000)
-
-    const previousReady = window.onSpotifyIframeApiReady
-    window.onSpotifyIframeApiReady = (IFrameAPI) => {
-      window.clearTimeout(timeoutId)
-      cachedSpotifyIFrameApi = IFrameAPI
-      if (typeof previousReady === 'function') previousReady(IFrameAPI)
-      resolve(IFrameAPI)
-    }
-
-    const existingScript = document.querySelector(
-      'script[src="https://open.spotify.com/embed/iframe-api/v1"]'
-    )
-    if (!existingScript) {
-      const tag = document.createElement('script')
-      tag.src = 'https://open.spotify.com/embed/iframe-api/v1'
-      tag.async = true
-      tag.onerror = () => {
-        window.clearTimeout(timeoutId)
-        reject(new Error('Gagal memuat Spotify IFrame API'))
-      }
-      document.head.appendChild(tag)
-    }
-  })
-
-  return spotifyIframeApiPromise
-}
 
 /**
  * Ilustrasi Kaset Pita Retro dengan dua gulungan pita yang berputar saat diputar.
