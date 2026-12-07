@@ -368,6 +368,96 @@ export async function saveCustomPhoto(photo, superadminToken = '') {
 }
 
 /**
+ * Memperbarui data foto/video (judul, keterangan, atau file baru) di server lokal maupun IndexedDB.
+ */
+export async function updatePersistedPhoto(photo, superadminToken = '') {
+  if (photo?.blob instanceof Blob) {
+    return saveCustomPhoto(photo, superadminToken)
+  }
+
+  try {
+    const response = await fetch(`/api/gallery/${encodeURIComponent(photo.id)}`, {
+      method: 'PATCH',
+      headers: buildAuthHeaders(superadminToken, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        title: photo.title,
+        caption: photo.caption,
+        date: photo.date,
+        mediaType: photo.mediaType ?? 'image',
+        durationSeconds: photo.durationSeconds ?? null,
+        fileHash: photo.fileHash ?? null,
+        src: typeof photo.src === 'string' && !photo.src.startsWith('blob:') ? photo.src : '',
+      }),
+    })
+    if (response.ok) {
+      const data = await response.json()
+      if (data?.item) {
+        return attachTokensToRecord(data.item, superadminToken)
+      }
+    }
+  } catch {
+    // Lanjut perbarui di IndexedDB bila server lokal sedang tidak berjalan
+  }
+
+  try {
+    const db = await openGalleryDB()
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PHOTOS_STORE, 'readwrite')
+      const store = tx.objectStore(PHOTOS_STORE)
+      const getReq = store.get(photo.id)
+      getReq.onsuccess = () => {
+        const existing = getReq.result
+        const mergedRecord = existing
+          ? {
+              ...existing,
+              title: photo.title,
+              caption: photo.caption,
+              date: photo.date,
+            }
+          : {
+              id: photo.id,
+              title: photo.title,
+              caption: photo.caption,
+              date: photo.date,
+              mediaType: photo.mediaType ?? 'image',
+              durationSeconds: photo.durationSeconds ?? null,
+              fileHash: photo.fileHash ?? null,
+              src: typeof photo.src === 'string' && !photo.src.startsWith('blob:') ? photo.src : '',
+              isCustom: true,
+              createdAt: photo.createdAt ?? Date.now(),
+            }
+        store.put(mergedRecord)
+      }
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => {
+        db.close()
+        reject(tx.error)
+      }
+    })
+  } catch {
+    writeLocalFallback((current) => ({
+      ...current,
+      customPhotos: [
+        ...current.customPhotos.filter((item) => item.id !== photo.id),
+        {
+          id: photo.id,
+          title: photo.title,
+          caption: photo.caption,
+          date: photo.date,
+          mediaType: photo.mediaType ?? 'image',
+          src: photo.src,
+        },
+      ],
+    }))
+  }
+
+  return null
+}
+
+/**
  * Menghapus foto/video dari server lokal maupun IndexedDB cadangan.
  */
 export async function deletePersistedPhoto(photoId, isCustomPhoto, superadminToken = '') {

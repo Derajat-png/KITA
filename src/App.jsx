@@ -10,6 +10,7 @@ import {
   deletePersistedPhoto,
   loadPersistedGallery,
   saveCustomPhoto,
+  updatePersistedPhoto,
 } from './utils/galleryStorage'
 
 const EnvelopeIntro = lazy(() => import('./components/EnvelopeIntro'))
@@ -79,7 +80,12 @@ export function App() {
   const galleryImages = useMemo(() => {
     if (!canEnterSite) return []
     const deletedSet = new Set(deletedIds)
-    return [...starterImages, ...customPhotos].filter((item) => !deletedSet.has(item.id))
+    const customMap = new Map(customPhotos.map((item) => [item.id, item]))
+    const mergedStarters = starterImages.map((item) => customMap.get(item.id) ?? item)
+    const pureCustoms = customPhotos.filter(
+      (item) => !starterImages.some((starter) => starter.id === item.id)
+    )
+    return [...mergedStarters, ...pureCustoms].filter((item) => !deletedSet.has(item.id))
   }, [canEnterSite, starterImages, customPhotos, deletedIds])
 
   const handleAddImage = (newImage) => {
@@ -115,6 +121,59 @@ export function App() {
     })
   }
 
+  const handleUpdateImage = (updatedImage) => {
+    if (!canEnterSite || !updatedImage?.id) return
+    const existing = galleryImages.find((item) => item.id === updatedImage.id)
+    if (!existing) return
+
+    if (
+      updatedImage.blob instanceof Blob &&
+      existing.src?.startsWith('blob:') &&
+      existing.src !== updatedImage.src
+    ) {
+      URL.revokeObjectURL(existing.src)
+    }
+
+    const merged = {
+      ...existing,
+      ...updatedImage,
+      isCustom: true,
+      createdAt: existing.createdAt ?? Date.now(),
+    }
+
+    setCustomPhotos((prev) => {
+      const existsInCustom = prev.some((item) => item.id === merged.id)
+      return existsInCustom
+        ? prev.map((item) => (item.id === merged.id ? merged : item))
+        : [...prev, merged]
+    })
+
+    updatePersistedPhoto(merged, superadminToken).then((persistedItem) => {
+      if (!persistedItem) return
+      if (
+        merged.src?.startsWith('blob:') &&
+        persistedItem.src &&
+        persistedItem.src !== merged.src
+      ) {
+        URL.revokeObjectURL(merged.src)
+      }
+      setCustomPhotos((prev) =>
+        prev.map((item) =>
+          item.id === merged.id
+            ? {
+                ...item,
+                ...persistedItem,
+                src: persistedItem.src || item.src,
+                thumbSrc: persistedItem.thumbSrc ?? item.thumbSrc,
+                fileHash: persistedItem.fileHash ?? item.fileHash,
+                blob: undefined,
+              }
+            : item
+        )
+      )
+    })
+  }
+
   const handleDeleteImage = (imageId) => {
     if (!canEnterSite) return
     const target = customPhotos.find((item) => item.id === imageId)
@@ -125,12 +184,15 @@ export function App() {
       URL.revokeObjectURL(target.thumbSrc)
     }
     const isCustom = Boolean(target)
+    const isStarter = starterImages.some((item) => item.id === imageId)
     if (isCustom) {
       setCustomPhotos((prev) => prev.filter((item) => item.id !== imageId))
-    } else {
-      setDeletedIds((prev) => (prev.includes(imageId) ? prev : [...prev, imageId]))
+      deletePersistedPhoto(imageId, true, superadminToken)
     }
-    deletePersistedPhoto(imageId, isCustom, superadminToken)
+    if (isStarter || !isCustom) {
+      setDeletedIds((prev) => (prev.includes(imageId) ? prev : [...prev, imageId]))
+      deletePersistedPhoto(imageId, false, superadminToken)
+    }
   }
 
   const handleUnlockGate = ({ mode, token } = {}) => {
@@ -152,11 +214,9 @@ export function App() {
       {/* Pemutar musik tetap aktif terus dari intro hingga Dashboard */}
       <MusicPlayer
         volumeMode={
-          isSpotifyPlaying
+          isSpotifyPlaying || isMusicDucked
             ? 'muted'
-            : isMusicDucked
-              ? 'ducked'
-              : 'normal'
+            : 'normal'
         }
       />
 
@@ -184,7 +244,9 @@ export function App() {
               key="dashboard"
               images={galleryImages}
               storageMode={storageMode}
+              superadminToken={superadminToken}
               onAddImage={handleAddImage}
+              onUpdateImage={handleUpdateImage}
               onDeleteImage={handleDeleteImage}
               onVideoPlayingChange={setIsMusicDucked}
               onSpotifyPlayingChange={setIsSpotifyPlaying}

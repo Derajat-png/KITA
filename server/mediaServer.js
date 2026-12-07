@@ -156,9 +156,11 @@ export function createGalleryMiddleware(rootDir) {
       return {
         customPhotos: Array.isArray(parsed?.customPhotos) ? parsed.customPhotos : [],
         deletedIds: Array.isArray(parsed?.deletedIds) ? parsed.deletedIds : [],
+        wishlist: Array.isArray(parsed?.wishlist) ? parsed.wishlist : null,
+        chatMessages: Array.isArray(parsed?.chatMessages) ? parsed.chatMessages : [],
       }
     } catch {
-      return { customPhotos: [], deletedIds: [] }
+      return { customPhotos: [], deletedIds: [], wishlist: null, chatMessages: [] }
     }
   }
 
@@ -409,6 +411,8 @@ export function createGalleryMiddleware(rootDir) {
 
         await pipeRequestToFile(req, targetPath)
 
+        let previousFileName = null
+        let previousThumbName = null
         const newRecord = {
           id: safeId,
           title: String(meta?.title || 'Kenangan'),
@@ -425,12 +429,74 @@ export function createGalleryMiddleware(rootDir) {
           fileName,
         }
 
-        await updateDb((db) => ({
-          ...db,
-          customPhotos: [...db.customPhotos.filter((item) => item.id !== safeId), newRecord],
-        }))
+        await updateDb((db) => {
+          const prev = db.customPhotos.find((item) => item.id === safeId)
+          if (prev?.fileName && prev.fileName !== fileName) {
+            previousFileName = prev.fileName
+          }
+          if (prev?.thumbName && prev.thumbName !== `${safeId}.jpg`) {
+            previousThumbName = prev.thumbName
+          }
+          return {
+            ...db,
+            customPhotos: [...db.customPhotos.filter((item) => item.id !== safeId), newRecord],
+          }
+        })
+
+        if (previousFileName) {
+          fsp.unlink(path.join(filesDir, path.basename(previousFileName))).catch(() => {})
+        }
+        if (previousThumbName) {
+          fsp.unlink(path.join(thumbsDir, path.basename(previousThumbName))).catch(() => {})
+        }
 
         sendJson(res, 201, { item: formatRecordForClient(newRecord) })
+        return
+      }
+
+      const patchMatch = /^\/api\/gallery\/([a-zA-Z0-9_-]+)$/.exec(pathname)
+      if (req.method === 'PATCH' && patchMatch) {
+        const safeId = patchMatch[1]
+        const body = await readJsonBody(req, 16 * 1024)
+        let updatedRecord = null
+
+        await updateDb((db) => {
+          const existing = db.customPhotos.find((item) => item.id === safeId)
+          if (existing) {
+            updatedRecord = {
+              ...existing,
+              title: typeof body?.title === 'string' && body.title.trim() ? body.title.trim() : existing.title,
+              caption: typeof body?.caption === 'string' ? body.caption : existing.caption,
+              date: typeof body?.date === 'string' ? body.date : existing.date,
+            }
+            return {
+              ...db,
+              customPhotos: db.customPhotos.map((item) => (item.id === safeId ? updatedRecord : item)),
+            }
+          }
+
+          updatedRecord = {
+            id: safeId,
+            title: String(body?.title || 'Kenangan'),
+            caption: String(body?.caption || ''),
+            date: String(body?.date || ''),
+            mediaType: body?.mediaType === 'video' ? 'video' : 'image',
+            durationSeconds:
+              typeof body?.durationSeconds === 'number' && Number.isFinite(body.durationSeconds)
+                ? body.durationSeconds
+                : null,
+            fileHash: typeof body?.fileHash === 'string' ? body.fileHash : null,
+            src: typeof body?.src === 'string' ? body.src : '',
+            isCustom: true,
+            createdAt: Date.now(),
+          }
+          return {
+            ...db,
+            customPhotos: [...db.customPhotos, updatedRecord],
+          }
+        })
+
+        sendJson(res, 200, { item: formatRecordForClient(updatedRecord) })
         return
       }
 
@@ -487,6 +553,68 @@ export function createGalleryMiddleware(rootDir) {
           fsp.unlink(path.join(thumbsDir, path.basename(removedItem.thumbName))).catch(() => {})
         }
 
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
+      if (req.method === 'GET' && pathname === '/api/wishlist') {
+        const db = await readDb()
+        sendJson(res, 200, { items: db.wishlist })
+        return
+      }
+
+      if (req.method === 'PUT' && pathname === '/api/wishlist') {
+        const body = await readJsonBody(req, 256 * 1024)
+        const items = Array.isArray(body?.items) ? body.items : []
+        await updateDb((db) => ({
+          ...db,
+          wishlist: items,
+        }))
+        sendJson(res, 200, { ok: true, items })
+        return
+      }
+
+      if (req.method === 'GET' && pathname === '/api/chat') {
+        const db = await readDb()
+        const messages = [...db.chatMessages].sort(
+          (a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)
+        )
+        sendJson(res, 200, { messages })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/api/chat') {
+        const body = await readJsonBody(req, 32 * 1024)
+        const name = String(body?.name ?? '').trim().slice(0, 60)
+        const message = String(body?.message ?? '').trim().slice(0, 600)
+        if (!name || !message) {
+          sendJson(res, 400, { error: 'Nama dan komentar tidak boleh kosong.' })
+          return
+        }
+
+        const newItem = {
+          id: SAFE_ID_RE.test(String(body?.id || '')) ? String(body.id) : `chat-${Date.now()}`,
+          name,
+          message,
+          createdAt: typeof body?.createdAt === 'number' ? body.createdAt : Date.now(),
+        }
+
+        const updatedDb = await updateDb((db) => ({
+          ...db,
+          chatMessages: [...db.chatMessages.filter((item) => item.id !== newItem.id), newItem],
+        }))
+
+        sendJson(res, 201, { item: newItem, messages: updatedDb.chatMessages })
+        return
+      }
+
+      const deleteChatMatch = /^\/api\/chat\/([a-zA-Z0-9_-]+)$/.exec(pathname)
+      if (req.method === 'DELETE' && deleteChatMatch) {
+        const safeId = deleteChatMatch[1]
+        await updateDb((db) => ({
+          ...db,
+          chatMessages: db.chatMessages.filter((item) => item.id !== safeId),
+        }))
         sendJson(res, 200, { ok: true })
         return
       }

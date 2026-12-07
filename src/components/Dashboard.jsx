@@ -9,19 +9,26 @@ import {
   Clock,
   Disc3,
   Download,
+  Film,
   Heart,
   Image as ImageIcon,
   ImagePlus,
   LayoutDashboard,
+  LayoutGrid,
   MailOpen,
+  MoreVertical,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
 import { CassettePlaylist } from './CassettePlaylist'
+import { ChatWidget } from './ChatWidget'
+import { WishlistPage } from './WishlistPage'
 import {
   CatPawSticker,
   CuteStickers,
@@ -132,11 +139,97 @@ function buildWhatsAppMeetingUrl({ activity, year, month, day, weekday, time }) 
 const STORY_PARAGRAPHS = [
   'Lucu ya, dari seorang yang awalnya ngeselin ini ternyata bisa jatuh cinta sama seseorang yang justru memberanikan diri untuk confess duluan.',
   'Dulu kita dipertemukan lewat Maps Bocah Kampung. Saat itu aku masih menjadi seseorang yang ngeselin dan kita sama-sama punya seseorang yang sedang diperjuangkan, sampai akhirnya kita sama-sama NT. Setelah itu, tanpa sengaja kita dipertemukan lagi di Malang. Jujur, waktu itu menyenangkan banget. Bahkan, aku masih ingat ketika kamu memberanikan diri mengusap kepalaku.',
-  'Setelah kamu kembali ke Jakarta, aku mencoba menghubungi kamu lagi. Kita mulai bercerita lewat Discord sampai akhirnya kamu memberanikan diri untuk confess. Jujur, aku kaget, tapi aku juga memberanikan diri untuk mengungkapkan perasaanku.',
+  'Setelah kamu berencana pergi ke Jakarta, kamu mencoba menghubungi aku lagi. Dari situ, kita mulai bercerita lewat Discord sampai akhirnya kamu memberanikan diri untuk confess. Jujur, aku cukup kaget, tapi aku juga memberanikan diri untuk mengungkapkan perasaanku.',
   'Kamu tahu kenapa waktu itu aku membeli buku 3726 MDPL? Karena ada seseorang yang aku taruh di dalamnya, (Kamu). Dulu aku sempat berpikir bahwa kamu adalah seseorang yang cukup dikagumi, bukan untuk dimiliki. Tapi lucunya, ternyata aku bisa memiliki seseorang yang dulu hanya berani aku kagumi.',
   'Aku juga masih ingat first date kita di Jakarta. Aku senang melihat kamu begitu bahagia, apalagi ketika kamu memperkenalkan aku kepada keluargamu. Dari situ aku merasa bahwa kamu benar-benar serius menjalani hubungan ini.',
   'Sampai akhirnya kita sempat berpisah dan dipertemukan kembali di Malang. Banyak sekali kenangan yang masih aku ingat selama di Malang dan Sidoarjo. Aku juga berterima kasih karena kamu sudah memperkenalkan aku kepada keluarga besarmu. Maaf kalau sampai sekarang aku belum bisa melakukan hal yang sama karena jarak dan keadaan.',
 ]
+
+/**
+ * Menu titik tiga (⋮) yang menampilkan 3 aksi media:
+ * Edit Foto/Video, Simpan/Unduh Foto/Video, dan Hapus Foto/Video.
+ */
+function MediaActionMenu({
+  item,
+  isOpen,
+  onToggle,
+  onEdit,
+  onDownload,
+  onDelete,
+  direction = 'down',
+  buttonClassName = '',
+}) {
+  const isVideo = item?.mediaType === 'video'
+
+  return (
+    <div
+      className="relative"
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-label={`Menu opsi ${item?.title ?? 'media'}`}
+        className={`flex cursor-pointer items-center justify-center rounded-full border border-[#E7DCD0] bg-[#FFFDF9]/95 text-[#2B211E] shadow-sm transition hover:border-[#9B2D20]/40 hover:bg-[#9B2D20] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] ${buttonClassName}`}
+      >
+        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+      </button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            role="menu"
+            aria-label="Opsi media"
+            initial={{ opacity: 0, scale: 0.94, y: direction === 'up' ? 6 : -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: direction === 'up' ? 4 : -4 }}
+            transition={{ duration: 0.14 }}
+            className={`absolute right-0 z-40 w-44 rounded-2xl border border-[#E7DCD0] bg-[#FFFDF9] p-1.5 shadow-xl ${
+              direction === 'up' ? 'bottom-full mb-2' : 'top-full mt-1.5'
+            }`}
+          >
+            {onEdit && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => onEdit(item)}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#2B211E] transition hover:bg-[#F5F1EA] hover:text-[#9B2D20]"
+              >
+                <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{isVideo ? 'Edit Video' : 'Edit Foto'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => onDownload?.(item)}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#2B211E] transition hover:bg-[#F5F1EA] hover:text-[#9B2D20]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{isVideo ? 'Simpan / Unduh Video' : 'Simpan / Unduh Foto'}</span>
+            </button>
+
+            {onDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => onDelete(item.id)}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#9B2D20] transition hover:bg-[#F9E8E6]"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{isVideo ? 'Hapus Video' : 'Hapus Foto'}</span>
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
 
 /**
  * Halaman utama setelah surat selesai dibuka, dilengkapi navbar untuk berpindah
@@ -145,7 +238,9 @@ const STORY_PARAGRAPHS = [
 export function Dashboard({
   images = [],
   storageMode = 'browser',
+  superadminToken = '',
   onAddImage,
+  onUpdateImage,
   onDeleteImage,
   onVideoPlayingChange,
   onSpotifyPlayingChange,
@@ -160,9 +255,13 @@ export function Dashboard({
     ? (images.find((item) => item.id === selectedImage.id) ?? selectedImage)
     : null
 
-  // State untuk pop-up tambah foto / video (maks. 5 menit) di tab Image
+  // State untuk pop-up tambah / edit foto & video (maks. 5 menit) di tab Image
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const [editingPhoto, setEditingPhoto] = useState(null)
+  const [openMenuKey, setOpenMenuKey] = useState(null)
+  const [mediaFilter, setMediaFilter] = useState('all')
   const [draftTitle, setDraftTitle] = useState('')
+  const [draftCaption, setDraftCaption] = useState('')
   const [draftPreview, setDraftPreview] = useState('')
   const [draftFile, setDraftFile] = useState(null)
   const [draftMediaType, setDraftMediaType] = useState('image')
@@ -282,7 +381,9 @@ export function Dashboard({
       URL.revokeObjectURL(draftPreviewRef.current)
     }
     draftPreviewRef.current = ''
+    setEditingPhoto(null)
     setDraftTitle('')
+    setDraftCaption('')
     setDraftPreview('')
     setDraftFile(null)
     setDraftMediaType('image')
@@ -296,9 +397,10 @@ export function Dashboard({
     }
   }
 
-  const findDuplicateMedia = async (candidateHash) => {
+  const findDuplicateMedia = async (candidateHash, excludeId = null) => {
     if (!candidateHash) return null
     for (const item of images) {
+      if (excludeId && item.id === excludeId) continue
       let itemHash = item.fileHash || mediaHashCacheRef.current.get(item.id)
       if (!itemHash && item.src) {
         try {
@@ -322,10 +424,19 @@ export function Dashboard({
   }
 
   useEffect(() => {
-    if (!selectedImage && !isAddModalOpen && !duplicateAlert) return
+    if (!openMenuKey) return undefined
+    const closeMenu = () => setOpenMenuKey(null)
+    window.addEventListener('pointerdown', closeMenu)
+    return () => window.removeEventListener('pointerdown', closeMenu)
+  }, [openMenuKey])
+
+  useEffect(() => {
+    if (!selectedImage && !isAddModalOpen && !duplicateAlert && !openMenuKey) return
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
-        if (duplicateAlert) {
+        if (openMenuKey) {
+          setOpenMenuKey(null)
+        } else if (duplicateAlert) {
           setDuplicateAlert(null)
         } else if (isAddModalOpen) {
           setIsAddModalOpen(false)
@@ -337,10 +448,25 @@ export function Dashboard({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedImage, isAddModalOpen, duplicateAlert])
+  }, [selectedImage, isAddModalOpen, duplicateAlert, openMenuKey])
 
   const openAddModal = () => {
     resetModalDraft(true)
+    setIsAddModalOpen(true)
+  }
+
+  const openEditModal = (photo) => {
+    if (!photo) return
+    setOpenMenuKey(null)
+    setSelectedImage(null)
+    resetModalDraft(true)
+    setEditingPhoto(photo)
+    setDraftTitle(photo.title ?? '')
+    setDraftCaption(photo.caption ?? '')
+    setDraftPreview(photo.src ?? '')
+    setDraftMediaType(photo.mediaType ?? 'image')
+    setDraftDuration(photo.durationSeconds ?? null)
+    setDraftFileHash(photo.fileHash ?? '')
     setIsAddModalOpen(true)
   }
 
@@ -363,7 +489,7 @@ export function Dashboard({
     setIsValidatingMedia(true)
     setFormError('')
     const fingerprint = await computeMediaFingerprint(file)
-    const duplicateItem = await findDuplicateMedia(fingerprint)
+    const duplicateItem = await findDuplicateMedia(fingerprint, editingPhoto?.id ?? null)
 
     if (duplicateItem) {
       setIsValidatingMedia(false)
@@ -448,17 +574,64 @@ export function Dashboard({
   const handleSaveImage = async (event) => {
     event.preventDefault()
     const trimmedTitle = draftTitle.trim()
+    const trimmedCaption = draftCaption.trim()
 
     if (isValidatingMedia) {
       setFormError('Sedang memeriksa file, tunggu sebentar.')
       return
     }
-    if (!draftPreview || !draftFile) {
-      setFormError('Silakan pilih atau taruh foto atau video terlebih dahulu.')
-      return
-    }
     if (!trimmedTitle) {
       setFormError('Silakan isi judul terlebih dahulu.')
+      return
+    }
+
+    // Mode Edit foto/video yang sudah ada
+    if (editingPhoto) {
+      if (draftFile) {
+        const activeHash = draftFileHash || (await computeMediaFingerprint(draftFile))
+        const duplicateItem = await findDuplicateMedia(activeHash, editingPhoto.id)
+        if (duplicateItem) {
+          setDuplicateAlert({
+            title: duplicateItem.title,
+            mediaType: draftMediaType,
+          })
+          return
+        }
+        if (activeHash) {
+          mediaHashCacheRef.current.set(editingPhoto.id, activeHash)
+        }
+        onUpdateImage?.({
+          id: editingPhoto.id,
+          src: draftPreview,
+          blob: draftFile,
+          mediaType: draftMediaType,
+          durationSeconds: draftDuration,
+          fileHash: activeHash,
+          title: trimmedTitle,
+          caption:
+            trimmedCaption ||
+            (draftMediaType === 'video'
+              ? `Video kenangan (${formatDuration(draftDuration)}).`
+              : editingPhoto.caption),
+        })
+        setIsAddModalOpen(false)
+        resetModalDraft(false)
+        return
+      }
+
+      onUpdateImage?.({
+        id: editingPhoto.id,
+        title: trimmedTitle,
+        caption: trimmedCaption,
+      })
+      setIsAddModalOpen(false)
+      resetModalDraft(true)
+      return
+    }
+
+    // Mode Tambah foto/video baru
+    if (!draftPreview || !draftFile) {
+      setFormError('Silakan pilih atau taruh foto atau video terlebih dahulu.')
       return
     }
 
@@ -486,9 +659,10 @@ export function Dashboard({
       fileHash: activeHash,
       title: trimmedTitle,
       caption:
-        draftMediaType === 'video'
+        trimmedCaption ||
+        (draftMediaType === 'video'
           ? `Video kenangan (${formatDuration(draftDuration)}).`
-          : 'Kenangan baru yang ditambahkan.',
+          : 'Kenangan baru yang ditambahkan.'),
       date: '6 Januari 2025 – 6 Januari 2026',
     })
 
@@ -497,6 +671,7 @@ export function Dashboard({
   }
 
   const handleDeletePhoto = (photoId) => {
+    setOpenMenuKey(null)
     onDeleteImage?.(photoId)
     if (selectedImage?.id === photoId) {
       setSelectedImage(null)
@@ -505,6 +680,7 @@ export function Dashboard({
 
   const handleDownloadMedia = (item) => {
     if (!item?.src) return
+    setOpenMenuKey(null)
     const link = document.createElement('a')
     link.href = item.src
     link.download = getMediaDownloadName(item)
@@ -517,6 +693,22 @@ export function Dashboard({
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'image', label: 'Image', icon: ImageIcon },
     { id: 'playlist', label: 'Playlist', icon: Disc3 },
+    { id: 'wishlist', label: 'Wishlist', icon: Sparkles },
+  ]
+
+  const photoCount = images.filter((item) => item.mediaType !== 'video').length
+  const videoCount = images.filter((item) => item.mediaType === 'video').length
+  const filteredImages =
+    mediaFilter === 'image'
+      ? images.filter((item) => item.mediaType !== 'video')
+      : mediaFilter === 'video'
+        ? images.filter((item) => item.mediaType === 'video')
+        : images
+
+  const filterOptions = [
+    { id: 'all', label: 'Semua', count: images.length, icon: LayoutGrid },
+    { id: 'image', label: 'Foto', count: photoCount, icon: ImageIcon },
+    { id: 'video', label: 'Video', count: videoCount, icon: Film },
   ]
 
   return (
@@ -547,7 +739,7 @@ export function Dashboard({
           <div
             role="tablist"
             aria-label="Pilih halaman"
-            className="flex items-center gap-1 rounded-full border border-[#E5DDD2] bg-[#FFFDF9] p-1 shadow-[0_6px_18px_-10px_rgba(92,68,54,0.16)]"
+            className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[#E5DDD2] bg-[#FFFDF9] p-1 shadow-[0_6px_18px_-10px_rgba(92,68,54,0.16)] sm:gap-1"
           >
             {navItems.map((item) => {
               const Icon = item.icon
@@ -560,7 +752,7 @@ export function Dashboard({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] sm:px-5 sm:text-sm ${isActive ? 'text-[#FDF9F3]' : 'text-[#6E6560] hover:text-[#2B211E]'
+                  className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] sm:gap-2 sm:px-4 sm:text-sm ${isActive ? 'text-[#FDF9F3]' : 'text-[#6E6560] hover:text-[#2B211E]'
                     }`}
                 >
                   {isActive && (
@@ -960,34 +1152,122 @@ export function Dashboard({
                 </button>
               </header>
 
+              {/* Filter Foto, Video, atau Semua */}
+              <div
+                role="group"
+                aria-label="Filter jenis media"
+                className="mb-5 flex flex-wrap items-center gap-2"
+              >
+                {filterOptions.map((option) => {
+                  const FilterIcon = option.icon
+                  const isActive = mediaFilter === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setOpenMenuKey(null)
+                        setMediaFilter(option.id)
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] ${
+                        isActive
+                          ? 'border-[#9B2D20] bg-[#9B2D20] text-[#FDF9F3] shadow-xs'
+                          : 'border-[#E7DCD0] bg-[#FFFDF9] text-[#6E6560] hover:border-[#D9A7B2] hover:text-[#2B211E]'
+                      }`}
+                    >
+                      <FilterIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{option.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                          isActive
+                            ? 'bg-white/20 text-[#FDF9F3]'
+                            : 'bg-[#F1EEE8] text-[#6E6560]'
+                        }`}
+                      >
+                        {option.count}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
               {/* Grid Galeri Foto (thumbnail ringan di grid, resolusi penuh/streaming saat dibuka) */}
               <section
                 aria-label="Daftar foto kenangan"
                 className="columns-1 gap-5 sm:columns-2 lg:columns-3"
               >
-                {images.map((photo) => (
-                  <article
-                    key={photo.id}
-                    className="group relative mb-5 flex break-inside-avoid flex-col overflow-hidden rounded-[18px] border border-[#E7DCD0] bg-[#FFFDF9] p-3 text-left shadow-[0_14px_34px_-18px_rgba(92,68,54,0.18)] transition-[transform,border-color] duration-200 [contain:layout_paint] hover:-translate-y-1 hover:border-[#D9A7B2]"
-                  >
-                    {/* Tombol hapus foto di pojok kanan atas kartu */}
-                    {onDeleteImage && (
+                {/* Kartu tanda + di posisi paling atas kiri agar langsung mudah menambah foto/video */}
+                <motion.button
+                  type="button"
+                  onClick={openAddModal}
+                  aria-label="Tambah foto atau video kenangan baru"
+                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
+                  className="group relative mb-5 flex min-h-[240px] w-full break-inside-avoid cursor-pointer flex-col items-center justify-center rounded-[18px] border-2 border-dashed border-[#CBB7E6] bg-[#FFFDF9]/80 p-6 text-center transition hover:border-[#9B2D20]/50 hover:bg-[#FFFDF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
+                >
+                  <HeartSparkleSticker className="pointer-events-none absolute -bottom-3 -right-2 h-10 w-10 rotate-12" />
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F1EEE8] text-[#9B2D20] transition group-hover:scale-110 group-hover:bg-[#9B2D20] group-hover:text-[#FDF9F3]">
+                    <Plus className="h-7 w-7" aria-hidden="true" />
+                  </span>
+                  <span className="mt-3 font-serif text-base font-bold text-[#2B211E]">
+                    Tambah Foto / Video
+                  </span>
+                  <span className="mt-1 text-xs text-[#6E6560]">
+                    Foto atau video maks. 5 menit
+                  </span>
+                </motion.button>
+
+                {filteredImages.length === 0 && (
+                  <div className="mb-5 flex min-h-[240px] w-full break-inside-avoid flex-col items-center justify-center rounded-[18px] border border-[#E7DCD0] bg-[#FFFDF9]/90 p-6 text-center">
+                    <p className="font-serif text-base font-bold text-[#2B211E]">
+                      {mediaFilter === 'video'
+                        ? 'Belum ada video kenangan'
+                        : mediaFilter === 'image'
+                          ? 'Belum ada foto kenangan'
+                          : 'Belum ada kenangan'}
+                    </p>
+                    <p className="mt-1 text-xs text-[#6E6560]">
+                      Tekan tombol Tambah Foto / Video di samping untuk menambahkan.
+                    </p>
+                  </div>
+                )}
+
+                {filteredImages.map((photo) => {
+                  const cardMenuKey = `card-${photo.id}`
+                  const isCardMenuOpen = openMenuKey === cardMenuKey
+
+                  return (
+                    <article
+                      key={photo.id}
+                      className={`group relative mb-5 flex break-inside-avoid flex-col overflow-visible rounded-[18px] border border-[#E7DCD0] bg-[#FFFDF9] p-3 text-left shadow-[0_14px_34px_-18px_rgba(92,68,54,0.18)] transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#D9A7B2] ${
+                        isCardMenuOpen ? 'z-30' : ''
+                      }`}
+                    >
+                      {/* Menu titik tiga (⋮) di pojok kanan atas kartu: Edit, Simpan/Unduh, Hapus */}
+                      <div className="absolute right-5 top-5 z-20">
+                        <MediaActionMenu
+                          item={photo}
+                          isOpen={isCardMenuOpen}
+                          direction="down"
+                          buttonClassName="h-8 w-8"
+                          onToggle={() =>
+                            setOpenMenuKey((prev) => (prev === cardMenuKey ? null : cardMenuKey))
+                          }
+                          onEdit={onUpdateImage ? openEditModal : undefined}
+                          onDownload={handleDownloadMedia}
+                          onDelete={onDeleteImage ? handleDeletePhoto : undefined}
+                        />
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() => handleDeletePhoto(photo.id)}
-                        aria-label={`Hapus foto ${photo.title}`}
-                        title="Hapus foto"
-                        className="absolute right-5 top-5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#FFFDF9]/95 text-[#9B2D20] shadow-sm transition hover:scale-105 hover:bg-[#9B2D20] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
+                        onClick={() => {
+                          setOpenMenuKey(null)
+                          setSelectedImage(photo)
+                        }}
+                        className="flex w-full cursor-pointer flex-col rounded-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedImage(photo)}
-                      className="flex w-full cursor-pointer flex-col rounded-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
-                    >
                       <div className="relative w-full overflow-hidden rounded-[12px] bg-[#F5F1EA]">
                         {photo.mediaType === 'video' ? (
                           <>
@@ -1043,28 +1323,8 @@ export function Dashboard({
                       </div>
                     </button>
                   </article>
-                ))}
-
-                {/* Kartu tanda + di dalam galeri untuk menambah foto */}
-                <motion.button
-                  type="button"
-                  onClick={openAddModal}
-                  aria-label="Tambah foto kenangan baru"
-                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
-                  className="group relative mb-5 flex min-h-[240px] w-full break-inside-avoid cursor-pointer flex-col items-center justify-center rounded-[18px] border-2 border-dashed border-[#CBB7E6] bg-[#FFFDF9]/80 p-6 text-center transition hover:border-[#9B2D20]/50 hover:bg-[#FFFDF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
-                >
-                  <HeartSparkleSticker className="pointer-events-none absolute -bottom-3 -right-2 h-10 w-10 rotate-12" />
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F1EEE8] text-[#9B2D20] transition group-hover:scale-110 group-hover:bg-[#9B2D20] group-hover:text-[#FDF9F3]">
-                    <Plus className="h-7 w-7" aria-hidden="true" />
-                  </span>
-                  <span className="mt-3 font-serif text-base font-bold text-[#2B211E]">
-                    Tambah Foto / Video
-                  </span>
-                  <span className="mt-1 text-xs text-[#6E6560]">
-                    Foto atau video maks. 5 menit
-                  </span>
-                </motion.button>
+                  )
+                })}
               </section>
             </motion.div>
           ) : activeTab === 'playlist' ? (
@@ -1077,6 +1337,17 @@ export function Dashboard({
               transition={{ duration: prefersReducedMotion ? 0.2 : 0.3 }}
             >
               <CassettePlaylist onSpotifyPlayingChange={onSpotifyPlayingChange} />
+            </motion.div>
+          ) : activeTab === 'wishlist' ? (
+            <motion.div
+              key="tab-wishlist"
+              role="tabpanel"
+              initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -8 }}
+              transition={{ duration: prefersReducedMotion ? 0.2 : 0.3 }}
+            >
+              <WishlistPage superadminToken={superadminToken} />
             </motion.div>
           ) : (
             <motion.div
@@ -1165,10 +1436,16 @@ export function Dashboard({
                     id="add-photo-title"
                     className="font-serif text-xl font-bold text-[#2B211E]"
                   >
-                    Tambah Foto atau Video
+                    {editingPhoto
+                      ? editingPhoto.mediaType === 'video'
+                        ? 'Edit Video Kenangan'
+                        : 'Edit Foto Kenangan'
+                      : 'Tambah Foto atau Video'}
                   </h2>
                   <p className="mt-1 text-xs text-[#6E6560]">
-                    Pilih foto atau video (maks. 5 menit) lalu tulis judulnya.
+                    {editingPhoto
+                      ? 'Ubah judul, keterangan, atau ganti file foto/video jika diinginkan.'
+                      : 'Pilih foto atau video (maks. 5 menit) lalu tulis judulnya.'}
                   </p>
                 </div>
                 <button
@@ -1230,11 +1507,10 @@ export function Dashboard({
                     }}
                     onDragLeave={() => setIsDragOver(false)}
                     onDrop={handleDropFile}
-                    className={`flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[14px] border-2 border-dashed px-4 py-8 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] ${
-                      isDragOver
+                    className={`flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[14px] border-2 border-dashed px-4 py-8 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20] ${isDragOver
                         ? 'border-[#9B2D20] bg-[#F1EEE8]'
                         : 'border-[#CBB7E6] bg-[#FDF9F3] hover:border-[#9B2D20]/50'
-                    }`}
+                      }`}
                   >
                     <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F1EEE8] text-[#9B2D20]">
                       <ImagePlus className="h-5 w-5" aria-hidden="true" />
@@ -1272,6 +1548,24 @@ export function Dashboard({
                 />
               </div>
 
+              {/* Input Keterangan */}
+              <div className="mt-3.5">
+                <label
+                  htmlFor="photo-caption-input"
+                  className="mb-1.5 block text-xs font-semibold text-[#2B211E]"
+                >
+                  Keterangan <span className="font-normal text-[#8E847D]">(opsional)</span>
+                </label>
+                <input
+                  id="photo-caption-input"
+                  type="text"
+                  value={draftCaption}
+                  onChange={(event) => setDraftCaption(event.target.value)}
+                  placeholder="Contoh: Momen serunya kita berdua hari itu"
+                  className="w-full rounded-[12px] border border-[#DFD5C8] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#2B211E] placeholder:text-[#A39A94] focus:border-[#9B2D20] focus:outline-none focus:ring-2 focus:ring-[#9B2D20]/20"
+                />
+              </div>
+
               {formError && (
                 <p role="alert" className="mt-2.5 text-xs font-medium text-[#9B2D20]">
                   {formError}
@@ -1291,7 +1585,7 @@ export function Dashboard({
                   type="submit"
                   className="cursor-pointer rounded-full bg-[#9B2D20] px-5 py-2 text-xs font-medium text-[#FDF9F3] shadow-[0_8px_18px_-8px_rgba(155,45,32,0.55)] transition hover:bg-[#862419] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
                 >
-                  Simpan
+                  {editingPhoto ? 'Simpan Perubahan' : 'Simpan'}
                 </button>
               </div>
             </motion.form>
@@ -1319,7 +1613,7 @@ export function Dashboard({
               exit={{ scale: prefersReducedMotion ? 1 : 0.97, opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={(event) => event.stopPropagation()}
-              className="relative w-full max-w-xl overflow-hidden rounded-[20px] border border-[#E7DCD0] bg-[#FFFDF9] p-4 shadow-2xl sm:p-5"
+              className="relative w-full max-w-xl overflow-visible rounded-[20px] border border-[#E7DCD0] bg-[#FFFDF9] p-4 shadow-2xl sm:p-5"
             >
               <button
                 type="button"
@@ -1352,33 +1646,25 @@ export function Dashboard({
                   />
                 )}
               </div>
-              <div className="mt-3 flex flex-wrap items-end justify-between gap-3 px-1">
-                <div>
+              <div className="mt-3 flex items-end justify-between gap-3 px-1">
+                <div className="min-w-0">
                   <p className="font-serif text-xl font-bold text-[#2B211E]">
                     {activeSelectedImage.title}
                   </p>
                   <p className="mt-1 text-sm text-[#6E6560]">{activeSelectedImage.caption}</p>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadMedia(activeSelectedImage)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#9B2D20] px-4 py-1.5 text-xs font-medium text-[#FDF9F3] shadow-xs transition hover:bg-[#862419] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{activeSelectedImage.mediaType === 'video' ? 'Unduh Video' : 'Unduh Foto'}</span>
-                  </button>
-                  {onDeleteImage && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePhoto(activeSelectedImage.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D9A7B2] bg-[#F1EEE8] px-3.5 py-1.5 text-xs font-medium text-[#9B2D20] transition hover:bg-[#9B2D20] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2D20]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{activeSelectedImage.mediaType === 'video' ? 'Hapus Video' : 'Hapus Foto'}</span>
-                    </button>
-                  )}
-                </div>
+                <MediaActionMenu
+                  item={activeSelectedImage}
+                  isOpen={openMenuKey === 'lightbox'}
+                  direction="up"
+                  buttonClassName="h-9 w-9"
+                  onToggle={() =>
+                    setOpenMenuKey((prev) => (prev === 'lightbox' ? null : 'lightbox'))
+                  }
+                  onEdit={onUpdateImage ? openEditModal : undefined}
+                  onDownload={handleDownloadMedia}
+                  onDelete={onDeleteImage ? handleDeletePhoto : undefined}
+                />
               </div>
             </motion.div>
           </motion.div>
@@ -1444,6 +1730,9 @@ export function Dashboard({
         )}
       </AnimatePresence>
 
+      {/* Kolom chatting pengunjung di pojok kiri bawah */}
+      <ChatWidget superadminToken={superadminToken} />
+
       {/* Boneka kecil memegang hati dengan balon bicara di pojok kanan bawah */}
       {activeTab !== 'next' && (
         <motion.button
@@ -1458,19 +1747,19 @@ export function Dashboard({
             prefersReducedMotion
               ? { opacity: 1, scale: 1, y: 0 }
               : {
-                  opacity: 1,
-                  scale: 1,
-                  y: [0, -5, 0],
-                }
+                opacity: 1,
+                scale: 1,
+                y: [0, -5, 0],
+              }
           }
           transition={
             prefersReducedMotion
               ? { duration: 0.25 }
               : {
-                  opacity: { duration: 0.4 },
-                  scale: { duration: 0.4 },
-                  y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut' },
-                }
+                opacity: { duration: 0.4 },
+                scale: { duration: 0.4 },
+                y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut' },
+              }
           }
           whileHover={prefersReducedMotion ? undefined : { scale: 1.06, y: -4 }}
           whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}

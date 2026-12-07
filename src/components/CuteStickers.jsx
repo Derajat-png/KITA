@@ -333,13 +333,13 @@ const STICKER_PRESETS = {
   dashboard: [
     { id: 'dash-kitty', Component: KittyHeartSticker, pos: 'left-2 top-20 hidden lg:block xl:left-6', size: 'h-20 w-20', rotate: -10, floatY: 6, delay: 0 },
     { id: 'dash-ribbon', Component: RibbonBowSticker, pos: 'right-2 top-24 hidden lg:block xl:right-6', size: 'h-18 w-20', rotate: 12, floatY: -5, delay: 0.4 },
-    { id: 'dash-paw', Component: CatPawSticker, pos: 'left-3 bottom-8 hidden lg:block xl:left-8', size: 'h-18 w-18', rotate: -12, floatY: -5, delay: 0.6 },
+    { id: 'dash-paw', Component: CatPawSticker, pos: 'left-3 top-64 hidden lg:block xl:left-8', size: 'h-18 w-18', rotate: -12, floatY: -5, delay: 0.6 },
     { id: 'dash-heart', Component: HeartSparkleSticker, pos: 'right-3 top-64 hidden lg:block xl:right-8', size: 'h-18 w-18', rotate: 10, floatY: 6, delay: 0.2 },
   ],
   image: [
     { id: 'img-kitty', Component: HappyKittySticker, pos: 'left-2 top-20 hidden lg:block xl:left-6', size: 'h-20 w-20', rotate: -8, floatY: 6, delay: 0 },
     { id: 'img-daisy', Component: DaisySparkleSticker, pos: 'right-3 top-24 hidden lg:block xl:right-7', size: 'h-18 w-18', rotate: 12, floatY: -5, delay: 0.35 },
-    { id: 'img-heart', Component: HeartSparkleSticker, pos: 'left-3 bottom-8 hidden lg:block xl:left-8', size: 'h-20 w-20', rotate: -10, floatY: -5, delay: 0.55 },
+    { id: 'img-heart', Component: HeartSparkleSticker, pos: 'left-3 top-64 hidden lg:block xl:left-8', size: 'h-18 w-18', rotate: -10, floatY: -5, delay: 0.55 },
     { id: 'img-paw', Component: CatPawSticker, pos: 'right-3 top-64 hidden lg:block xl:right-8', size: 'h-18 w-18', rotate: 11, floatY: 5, delay: 0.2 },
   ],
 }
